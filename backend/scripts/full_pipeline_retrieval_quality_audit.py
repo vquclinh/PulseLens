@@ -28,7 +28,7 @@ if str(BACKEND) not in sys.path:
 
 load_dotenv(BACKEND / ".env")
 
-from app.config.companies import COMPANIES  # noqa: E402
+from app.config.demo_scope import get_scope_config, scope_payload  # noqa: E402
 from app.config.markets import DEFAULT_MARKET, DEFAULT_TIME_WINDOW  # noqa: E402
 from app.pipeline.graph import pipeline_graph  # noqa: E402
 from app.schemas.models import MarketPulseReport  # noqa: E402
@@ -50,10 +50,15 @@ def _write(path: Path, payload: Any) -> None:
 
 
 def _initial_state() -> dict[str, Any]:
+    scope = get_scope_config()
     return {
         "market": DEFAULT_MARKET,
-        "companies": [company.name for company in COMPANIES],
+        "companies": scope.companies,
         "time_window": DEFAULT_TIME_WINDOW,
+        "demo_scope_enabled": scope.demo_scope_enabled,
+        "target_signal_types": scope.core_signal_types,
+        "core_signal_types": scope.core_signal_types,
+        "optional_signal_types": scope.optional_signal_types,
         "queries": [],
         "pending_queries": [],
         "query_planner_audit": {},
@@ -133,6 +138,7 @@ async def main() -> int:
         report_summary = {"report": None, "errors": result.get("errors") or []}
 
     _write(artifact_dir / "query_planner_audit.json", query_audit)
+    _write(artifact_dir / "scope_config.json", scope_payload(get_scope_config()))
     _write(artifact_dir / "web_collection_audit.json", web_audit)
     _write(artifact_dir / "quality_gate_audit.json", quality_audit)
     _write(artifact_dir / "fetch_error_summary.json", fetch_summary)
@@ -142,6 +148,8 @@ async def main() -> int:
     failed_reasons = Counter(fetch_summary.get("failure_count_by_reason") or {})
     print("\nRetrieval quality audit summary")
     print(f"  artifacts: {artifact_dir}")
+    print(f"  scope mode: {'demo' if get_scope_config().demo_scope_enabled else 'full'}")
+    print(f"  companies: {get_scope_config().companies}")
     print(f"  final quality_status: {quality_audit.get('quality_status')}")
     print(f"  fact count: {quality_audit.get('fact_count')}")
     print(f"  source count: {quality_audit.get('source_count')}")
